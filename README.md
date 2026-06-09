@@ -14,6 +14,7 @@
      Example: "Student reviews of CS professors at [university] — useful because official
      course descriptions don't reflect teaching style, exam difficulty, or workload." -->
 
+Student reviews of CS professors at USC - useful because the course descriptions do not include teacher rankings, style, difficulty, etc. 
 ---
 
 ## Document Sources
@@ -24,16 +25,16 @@
 
 | # | Source | Type | URL or file path |
 |---|--------|------|-----------------|
-| 1 | | | |
-| 2 | | | |
-| 3 | | | |
-| 4 | | | |
-| 5 | | | |
-| 6 | | | |
-| 7 | | | |
-| 8 | | | |
-| 9 | | | |
-| 10 | | | |
+| 1 | RMP for Shahriar Shamsian | RMP | https://www.ratemyprofessors.com/professor/1279784 |
+| 2 | RMP for Vatsal Sharan | RMP | https://www.ratemyprofessors.com/professor/2815923 |
+| 3 | Reddit Mate Szabo Vs Shariar Shamsian for CSCI 570 | Reddit thread | https://www.reddit.com/r/USC/comments/1grei9a/mate_szabo_vs_shahriar_shamsian_for_csci_570/ |
+| 4 | RMP Bill Cheng | RMP | https://www.ratemyprofessors.com/professor/913088 |
+| 5 | RMP Clifford Neuman | RMP | https://www.ratemyprofessors.com/professor/1184968 |
+| 6 | Shahriar Shamsian Biography | USC Biography| https://viterbi.usc.edu/directory/faculty/Shamsian/Shahriar |
+| 7 | Vatsal Sharan Biography | USC Biography | https://viterbi.usc.edu/directory/faculty/Sharan/Vatsal |
+| 8 | RMP for Jyotirmoy Deshmukh| RMP | https://www.ratemyprofessors.com/professor/2582748 |
+| 9 | Jyotirmoy Deshmukh Biography | USC Biography | https://viterbi.usc.edu/directory/faculty/Deshmukh/Jyotirmoy |
+| 10 | Reddit Xiang Ren | Reddit thread| https://www.reddit.com/r/NEU/comments/1opfx6s/hows_computer_systems_cs5600_with_prof_xiang_ren/ |
 
 ---
 

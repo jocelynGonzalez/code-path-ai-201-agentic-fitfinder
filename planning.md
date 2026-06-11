@@ -109,8 +109,12 @@ The embodding model will fit into all my chunk types with the 256 token window. 
      Document Ingestion → Chunking → Embedding + Vector Store → Retrieval → Generation
      Label each stage with the tool or library you're using.
      You can use ASCII art, a Mermaid diagram, or embed a sketch as an image.
-     You'll use this diagram as context when prompting AI tools to implement each stage. -->
+     You'll use this diagram as context when prompting AI tools to implement each stage. -->k
 
+```
+!Sketch(./images/IMG_7345.jpeg)
+
+Sketch is found under the images folder.
 ---
 
 ## AI Tool Plan
@@ -126,8 +130,9 @@ The embodding model will fit into all my chunk types with the 256 token window. 
      with my specified chunk size and overlap" is a plan. -->
 
 **Milestone 3 — Ingestion and chunking:**
-I will give claude an example of each type of document so that it can help me make an implementation to ingest the documents.
+I will give claude an example of each type of source so that it can help me make an implementation to effectively ingest each type of data from the website sources. A rag_index.py ingestion module with parsers for each source that will match my spc. I can spot check a few chunks of each type against the original source page.
 
 **Milestone 4 — Embedding and retrieval:**
-
+I will use Claude and give it my retrieval approach section and the chunk format. I expect some code will be outputed that embeds the chunks with the model given, stores them correctly and uses a retrieve function. I can run my questions and see how relevant the answer is.
 **Milestone 5 — Generation and interface:**
+I will give Claude my grounding plan with my specified relevance threshold and use the "use Only facts in context..." prompt and specify to use app-built numbered source citations. I am expecting an app.py that will ingest the question, retrieve it, and applies the threshold gate. i will run the questions i previously created and confirm answers with citations. i will also stress test it with a question it should not have knowledge about. 

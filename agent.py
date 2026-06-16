@@ -18,7 +18,61 @@ Usage (once implemented):
     print(result["error"])   # None on success
 """
 
+import re
+
 from tools import search_listings, suggest_outfit, create_fit_card
+
+
+# ── query parsing ───────────────────────────────────────────────────────────────
+
+def _parse_query(query: str) -> dict:
+    """
+    Extract a description, size, and max_price from a natural language query.
+
+    Uses regex to pull out the structured filters (size and price), then treats
+    whatever remains as the free-text description handed to search_listings().
+
+        size:      matches "size M", "in M", or a standalone size token
+                   (XXS/XS/S/M/L/XL/XXL), case-insensitive → uppercased.
+        max_price: matches "under $30", "below 30", "less than $30.50", or a
+                   bare "$30" → float.
+        description: the query with the size/price phrases stripped out.
+
+    Returns a dict with keys: description, size, max_price (size/max_price may
+    be None when the query doesn't mention them).
+    """
+    size = None
+    max_price = None
+    description = query
+
+    # ── max_price: "under $30", "below 30", "less than $30.50", or "$30" ──
+    price_match = re.search(
+        r"(?:under|below|less than|max|up to|<=?)\s*\$?\s*(\d+(?:\.\d+)?)",
+        query,
+        flags=re.IGNORECASE,
+    )
+    if price_match is None:
+        price_match = re.search(r"\$\s*(\d+(?:\.\d+)?)", query)
+    if price_match:
+        max_price = float(price_match.group(1))
+        description = description.replace(price_match.group(0), " ")
+
+    # ── size: "size M", "in M", or a standalone size token ──
+    size_match = re.search(
+        r"(?:size|in)\s+(XXS|XS|S|M|L|XL|XXL)\b",
+        query,
+        flags=re.IGNORECASE,
+    )
+    if size_match is None:
+        size_match = re.search(r"\b(XXS|XS|S|M|L|XL|XXL)\b", query)
+    if size_match:
+        size = size_match.group(1).upper()
+        description = description.replace(size_match.group(0), " ")
+
+    # ── description: collapse leftover whitespace ──
+    description = re.sub(r"\s+", " ", description).strip()
+
+    return {"description": description, "size": size, "max_price": max_price}
 
 
 # ── session state ─────────────────────────────────────────────────────────────
@@ -68,8 +122,7 @@ def run_agent(query: str, wardrobe: dict) -> dict:
         Step 1: Initialize the session with _new_session().
 
         Step 2: Parse the user's query to extract a description, size, and
-                max_price. You can use regex, string splitting, or ask the LLM
-                to parse it — document your choice in planning.md.
+                max_price. You can use regex — document your choice in planning.md.
                 Store the result in session["parsed"].
 
         Step 3: Call search_listings() with the parsed parameters.
@@ -92,9 +145,52 @@ def run_agent(query: str, wardrobe: dict) -> dict:
     Before writing code, complete the Planning Loop and State Management sections
     of planning.md — your implementation should match what you described there.
     """
-    # TODO: implement the planning loop
+    # Step 1: initialize the session — the single source of truth for this run.
     session = _new_session(query, wardrobe)
-    session["error"] = "Planning loop not yet implemented."
+
+    # Step 2: parse the query into description / size / max_price.
+    session["parsed"] = _parse_query(query)
+    parsed = session["parsed"]
+
+    # Step 3: search the listings with the parsed parameters.
+    session["search_results"] = search_listings(
+        description=parsed["description"],
+        size=parsed["size"],
+        max_price=parsed["max_price"],
+    )
+    if not session["search_results"]:
+        # No listings matched — end early rather than feeding empty input forward.
+        criteria = parsed["description"] or "your search"
+        bits = []
+        if parsed["size"]:
+            bits.append(f"size {parsed['size']}")
+        if parsed["max_price"] is not None:
+            bits.append(f"under ${parsed['max_price']:.0f}")
+        suffix = f" ({', '.join(bits)})" if bits else ""
+        session["error"] = (
+            f"No listings found for '{criteria}'{suffix}. "
+            "Try a different description, a larger size, or a higher max price."
+        )
+        return session
+
+    # Step 4: select the item to use — the top (most relevant) result.
+    session["selected_item"] = session["search_results"][0]
+
+    # Step 5: suggest an outfit pairing the selected item with the wardrobe.
+    #         suggest_outfit handles an empty wardrobe by returning general
+    #         styling advice, so its result is always a usable string.
+    session["outfit_suggestion"] = suggest_outfit(
+        new_item=session["selected_item"],
+        wardrobe=session["wardrobe"],
+    )
+
+    # Step 6: turn the outfit suggestion into a shareable fit card caption.
+    session["fit_card"] = create_fit_card(
+        outfit=session["outfit_suggestion"],
+        new_item=session["selected_item"],
+    )
+
+    # Step 7: return the completed session.
     return session
 
 

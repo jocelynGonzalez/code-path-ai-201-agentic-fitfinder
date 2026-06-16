@@ -13,6 +13,7 @@ Tools:
 """
 
 import os
+import re
 
 from dotenv import load_dotenv
 from groq import Groq
@@ -69,8 +70,46 @@ def search_listings(
 
     Before writing code, fill in the Tool 1 section of planning.md.
     """
-    # Replace this with your implementation
-    return []
+    listings = load_listings()
+
+    # 1. Tokenize the description into lowercase keywords (drop tiny stopwords).
+    stopwords = {"a", "an", "the", "for", "and", "or", "of", "to", "in", "with",
+                 "looking", "want", "need", "find", "some", "any", "my"}
+    keywords = [
+        w for w in re.findall(r"[a-z0-9]+", description.lower())
+        if w not in stopwords
+    ]
+
+    results = []
+    for listing in listings:
+        # 2. Filter by max_price (inclusive).
+        if max_price is not None and listing["price"] > max_price:
+            continue
+
+        # 2. Filter by size (case-insensitive substring, e.g. "M" matches "S/M").
+        if size is not None and size.strip():
+            if size.strip().lower() not in str(listing.get("size", "")).lower():
+                continue
+
+        # 3. Score by keyword overlap against the listing's searchable text.
+        searchable = " ".join([
+            listing.get("title") or "",
+            listing.get("description") or "",
+            listing.get("category") or "",
+            listing.get("brand") or "",
+            " ".join(listing.get("style_tags") or []),
+            " ".join(listing.get("colors") or []),
+        ]).lower()
+
+        score = sum(1 for kw in keywords if kw in searchable)
+
+        # 4. Drop listings with no relevant keyword matches.
+        if score > 0:
+            results.append((score, listing))
+
+    # 5. Sort by score (highest first) and return the top 3 listing dicts.
+    results.sort(key=lambda pair: pair[0], reverse=True)
+    return [listing for _, listing in results[:3]]
 
 
 # ── Tool 2: suggest_outfit ────────────────────────────────────────────────────
@@ -100,8 +139,70 @@ def suggest_outfit(new_item: dict, wardrobe: dict) -> str:
 
     Before writing code, fill in the Tool 2 section of planning.md.
     """
-    # Replace this with your implementation
-    return ""
+    client = _get_groq_client()
+    model = "llama-3.3-70b-versatile"
+
+    # Describe the new item once for either prompt path.
+    item_desc = (
+        f"- Title: {new_item.get('title') or 'Unknown item'}\n"
+        f"- Category: {new_item.get('category') or 'unknown'}\n"
+        f"- Colors: {', '.join(new_item.get('colors') or []) or 'unspecified'}\n"
+        f"- Style tags: {', '.join(new_item.get('style_tags') or []) or 'unspecified'}\n"
+        f"- Description: {new_item.get('description') or ''}"
+    )
+
+    items = wardrobe.get("items") or []
+
+    # 1. Empty wardrobe → 2. general styling advice (don't crash, don't return "").
+    if not items:
+        prompt = (
+            "A shopper is considering buying this secondhand item but hasn't "
+            "added anything to their wardrobe yet:\n\n"
+            f"{item_desc}\n\n"
+            "Give general styling advice in 2-3 sentences: what kinds of pieces "
+            "pair well with it, what occasions or vibe it suits, and how to wear "
+            "it. Do not invent specific items the shopper owns."
+        )
+    else:
+        # 3. Non-empty wardrobe → format the items and ask for specific combos.
+        wardrobe_lines = []
+        for w in items:
+            colors = ", ".join(w.get("colors") or [])
+            tags = ", ".join(w.get("style_tags") or [])
+            notes = w.get("notes") or ""
+            wardrobe_lines.append(
+                f"- {w.get('name') or w.get('id') or 'item'} "
+                f"({w.get('category') or 'unknown'}; colors: {colors or 'n/a'}; "
+                f"style: {tags or 'n/a'}){f'; {notes}' if notes else ''}"
+            )
+        wardrobe_text = "\n".join(wardrobe_lines)
+
+        prompt = (
+            "A shopper is considering buying this secondhand item:\n\n"
+            f"{item_desc}\n\n"
+            "Here is what they already own:\n\n"
+            f"{wardrobe_text}\n\n"
+            "Suggest 1-2 complete outfits that pair the new item with specific, "
+            "named pieces from their wardrobe above. Refer to the wardrobe items "
+            "by name, explain why they work together, and add a short styling tip. "
+            "Keep it to a few sentences and only use pieces that actually appear "
+            "in their wardrobe."
+        )
+
+    # 4. Call the LLM and return its response as a string.
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {
+                "role": "system",
+                "content": "You are FitFindr, a friendly secondhand-fashion "
+                           "stylist who gives concise, practical outfit advice.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0.7,
+    )
+    return response.choices[0].message.content.strip()
 
 
 # ── Tool 3: create_fit_card ───────────────────────────────────────────────────
@@ -133,5 +234,50 @@ def create_fit_card(outfit: str, new_item: dict) -> str:
 
     Before writing code, fill in the Tool 3 section of planning.md.
     """
-    # Replace this with your implementation
-    return ""
+    # 1. Guard against an empty or whitespace-only outfit string.
+    if not outfit or not outfit.strip():
+        return (
+            "Can't make a fit card yet — no outfit suggestion was provided. "
+            "Try running the search again to generate an outfit first."
+        )
+
+    client = _get_groq_client()
+    model = "llama-3.3-70b-versatile"
+
+    title = new_item.get("title") or "this thrifted find"
+    price = new_item.get("price")
+    price_str = f"${price:.2f}" if isinstance(price, (int, float)) else "a steal"
+    platform = new_item.get("platform") or "secondhand"
+
+    # 2. Build the prompt with the item details + outfit and the style rules.
+    prompt = (
+        "Write a short, shareable Instagram/TikTok OOTD caption for a thrifted "
+        "fashion find.\n\n"
+        f"Item: {title}\n"
+        f"Price: {price_str}\n"
+        f"Bought on: {platform}\n"
+        f"Outfit it's styled in: {outfit}\n\n"
+        "Guidelines:\n"
+        "- 2-4 sentences, casual and authentic like a real OOTD post (NOT a "
+        "product description).\n"
+        f"- Mention the item name, the price ({price_str}), and the platform "
+        f"({platform}) naturally, each only once.\n"
+        "- Capture the outfit vibe in specific terms.\n"
+        "- Feel free to use a few emojis and hashtags.\n"
+        "Return only the caption text."
+    )
+
+    # 3. Call the LLM (high temperature for variety) and return the response.
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {
+                "role": "system",
+                "content": "You are FitFindr, writing fun, authentic OOTD "
+                           "captions for secondhand fashion finds.",
+            },
+            {"role": "user", "content": prompt},
+        ],
+        temperature=1.0,
+    )
+    return response.choices[0].message.content.strip()
